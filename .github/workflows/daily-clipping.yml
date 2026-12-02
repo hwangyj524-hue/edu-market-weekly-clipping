@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Determine today's briefing path
         id: briefing
         run: |
@@ -33,7 +33,12 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           BRIEFING_DATE: ${{ steps.briefing.outputs.date }}
-        run: python3 scripts/daily_clipping.py "$BRIEFING_DATE"
+        run: |
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            echo "::error::Configure the OPENAI_API_KEY repository secret in GitHub Actions."
+            exit 1
+          fi
+          python3 scripts/daily_clipping.py "$BRIEFING_DATE"
       - name: Commit and publish briefing
         if: steps.briefing.outputs.exists != 'true'
         env:

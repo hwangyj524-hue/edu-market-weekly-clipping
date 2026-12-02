@@ -1,0 +1,48 @@
+name: Daily education market clipping
+
+on:
+  schedule:
+    - cron: '0 1 * * *' # 10:00 Asia/Seoul
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-education-market-clipping
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine today's briefing path
+        id: briefing
+        run: |
+          date=$(TZ=Asia/Seoul date +%F)
+          path="outputs/briefings/${date}.html"
+          printf 'date=%s\npath=%s\n' "$date" "$path" >> "$GITHUB_OUTPUT"
+          if [[ -f "$path" ]]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Research and generate briefing
+        if: steps.briefing.outputs.exists != 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          BRIEFING_DATE: ${{ steps.briefing.outputs.date }}
+        run: python3 scripts/daily_clipping.py "$BRIEFING_DATE"
+      - name: Commit and publish briefing
+        if: steps.briefing.outputs.exists != 'true'
+        env:
+          BRIEFING_PATH: ${{ steps.briefing.outputs.path }}
+          BRIEFING_DATE: ${{ steps.briefing.outputs.date }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$BRIEFING_PATH"
+          git commit -m "Add education market clipping for $BRIEFING_DATE"
+          git pull --rebase origin main
+          git push origin HEAD:main
